@@ -190,6 +190,21 @@ class NotasEnvioTable
                     ->modalDescription('¿Confirma que este envío ha sido entregado?')
                     ->modalSubmitActionLabel('Confirmar')
                     ->action(function (NotaEnvio $record) {
+                        if ($record->nota_venta_renta_id) {
+                            $partidas = $record->partidas();
+
+                            if (! $partidas->exists() || $partidas->whereDoesntHave('registroRenta')->exists()) {
+                                Notification::make()
+                                    ->danger()
+                                    ->title('El envío de renta no está procesado')
+                                    ->body('No se puede marcar como entregado porque faltan registros de renta asociados a sus partidas. Revise la existencia y vuelva a procesar el envío.')
+                                    ->persistent()
+                                    ->send();
+
+                                return;
+                            }
+                        }
+
                         $record->update(['estatus' => 'Entregada']);
                         Notification::make()
                             ->title('Estatus actualizado')

@@ -7,6 +7,7 @@ use App\Filament\Resources\NotasVentaRenta\NotasVentaRentaResource;
 use App\Models\Clientes;
 use App\Models\Productos;
 use App\Services\RentaMaderaM2Service;
+use App\Services\PrecioRentaProductoService;
 use App\Support\Impuestos;
 use Carbon\Carbon;
 use DomainException;
@@ -256,13 +257,7 @@ class CreateNotasVentaRenta extends CreateRecord
                 $partida['total'] = $calculo['total_renta'];
                 $partida['deposito'] = $calculo['deposito'];
             } else {
-                $precioBase = $tipo->esMadera()
-                    ? (float) $producto->precio_renta_dia
-                    : match ($tipoRenta) {
-                        'semana' => (float) $producto->precio_renta_semana,
-                        'mes' => (float) $producto->precio_renta_mes,
-                        default => (float) $producto->precio_renta_dia,
-                    };
+                $precioBase = PrecioRentaProductoService::resolver($producto, $tipoRenta, $tipo);
                 $valorUnitario = $precioBase;
                 $totalConIva = round($cantidad * $valorUnitario * ($tipo === TipoNotaRenta::Equipo ? $duracion : 1), 2);
                 $desglose = Impuestos::desglosarIvaIncluido($totalConIva);

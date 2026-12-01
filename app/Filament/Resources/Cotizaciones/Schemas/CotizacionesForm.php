@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Cotizaciones\Schemas;
 use App\Models\Clientes;
 use App\Enums\TipoNotaRenta;
 use App\Services\RentaMaderaM2Service;
+use App\Services\PrecioRentaProductoService;
 use App\Support\Impuestos;
 use App\Models\DocumentoSerie;
 use App\Models\Productos;
@@ -96,11 +97,7 @@ class CotizacionesForm
             $periodo = $get('tipo_renta') ?? 'dia';
             $duracion = max(1, (int) ($get('duracion_renta') ?? 1));
             $dias = max(1, min(30, (int) ($get('dias_renta') ?? 25)));
-            $precio = $tipo->esMadera() ? (float) $producto->precio_renta_dia : (float) match ($periodo) {
-                'semana' => $producto->precio_renta_semana,
-                'mes' => $producto->precio_renta_mes,
-                default => $producto->precio_renta_dia,
-            };
+            $precio = PrecioRentaProductoService::resolver($producto, $periodo, $tipo);
             $cantidad = $tipo->esEquipo() ? 1 : $cantidad;
             $total = round($cantidad * $precio * ($tipo->esEquipo() ? $duracion : 1), 2);
             $desglose = Impuestos::desglosarIvaIncluido($total);

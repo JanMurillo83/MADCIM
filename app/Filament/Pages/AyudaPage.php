@@ -15,6 +15,9 @@ use App\Models\Embarque;
 use App\Models\EmbarqueItem;
 use App\Models\Productos;
 use App\Models\RegistroRenta;
+use App\Enums\TipoNotaRenta;
+use App\Services\RentaMaderaM2Service;
+use App\Services\PrecioRentaProductoService;
 use App\Support\Impuestos;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -314,8 +317,13 @@ class AyudaPage extends Page implements HasActions
                                         Hidden::make('dias_renta')
                                             ->default(30),
                                     ])
-                                    ->action(function (array $data) {
-                                        return $this->guardarCotizacion($data['cliente_id'], $data['dias_renta']);
+                                    ->action(function (array $data, Get $get) {
+                                        return $this->guardarCotizacion(
+                                            $data['cliente_id'],
+                                            $data['dias_renta'],
+                                            $this->tipoMaderaM2($get('tipo_madera')),
+                                            (float) ($get('metros') ?? 0),
+                                        );
                                     })
                                     ->modalSubmitActionLabel('Guardar Cotización')
                                     ->extraAttributes(['style' => 'width: 200px !important;']),
@@ -435,7 +443,15 @@ class AyudaPage extends Page implements HasActions
                                     ->action(function (array $data,Get $get) {
                                         $sugeridos = $get('Sugeridos');
                                         $sugeridos2 = $get('Sugerido Tablas');
-                                        $nota = $this->guardarNotaVentaRenta($data['cliente_id'], $data['direccion_entrega_id'], $data['dias_renta'],$sugeridos,$sugeridos2);
+                                        $nota = $this->guardarNotaVentaRenta(
+                                            $data['cliente_id'],
+                                            $data['direccion_entrega_id'],
+                                            $data['dias_renta'],
+                                            $sugeridos,
+                                            $sugeridos2,
+                                            $get('tipo_madera'),
+                                            (float) ($get('metros') ?? 0),
+                                        );
                                         if (!$nota) {
                                             return;
                                         }
@@ -671,11 +687,12 @@ class AyudaPage extends Page implements HasActions
                                                 $prod = Productos::where('id',$cve)->first();
                                                 if($prod == null) return;
                                                 $set('descripcion',$prod->descripcion);
-                                                $set('precio_renta',$prod->precio_renta_dia);
+                                                $precioRenta = PrecioRentaProductoService::resolver($prod, 'dia', TipoNotaRenta::Equipo);
+                                                $set('precio_renta',$precioRenta);
                                                 $set('precio_venta',$prod->precio_venta);
                                                 $set('m2',$prod->m2_cubre);
                                                 $set('total_m2',$prod->m2_cubre*$can);
-                                                $set('importe',$prod->precio_renta_dia*$can);
+                                                $set('importe',$precioRenta*$can);
                                                 $set('importe_venta',$prod->precio_venta*$can);
                                                 self::calcula2($get,$set);
                                             }),
@@ -691,11 +708,12 @@ class AyudaPage extends Page implements HasActions
                                                 $can = $get('cantidad');
                                                 $prod = Productos::where('id',$cve)->first();
                                                 $set('descripcion',$prod->descripcion);
-                                                $set('precio_renta',$prod->precio_renta_dia);
+                                                $precioRenta = PrecioRentaProductoService::resolver($prod, 'dia', TipoNotaRenta::Equipo);
+                                                $set('precio_renta',$precioRenta);
                                                 $set('precio_venta',$prod->precio_venta);
                                                 $set('m2',$prod->m2_cubre);
                                                 $set('total_m2',$prod->m2_cubre*$can);
-                                                $set('importe',$prod->precio_renta_dia*$can);
+                                                $set('importe',$precioRenta*$can);
                                                 $set('importe_venta',$prod->precio_venta*$can);
                                                 self::calcula2($get,$set);
                                             }),
@@ -806,8 +824,12 @@ class AyudaPage extends Page implements HasActions
                                             Hidden::make('dias_renta')
                                                 ->default(30),
                                         ])
-                                        ->action(function (array $data) {
-                                            return $this->guardarCotizacion($data['cliente_id'], $data['dias_renta']);
+                                        ->action(function (array $data, Get $get) {
+                                            return $this->guardarCotizacionLibre(
+                                                $data['cliente_id'],
+                                                $data['dias_renta'],
+                                                $get('cotizar') ?? [],
+                                            );
                                         })
                                         ->modalSubmitActionLabel('Guardar Cotización')
                                         ->extraAttributes(['style' => 'width: 200px !important;']),
@@ -875,7 +897,6 @@ class AyudaPage extends Page implements HasActions
             $totalM2 = $this->numericState($c['total_m2'] ?? 0);
 
             $total_renta += $importe;
-            $deposito += $importe / 2;
             $importe_venta_total += $importeVenta;
             $m2_cubiertos += $totalM2;
         }
@@ -908,7 +929,7 @@ class AyudaPage extends Page implements HasActions
                 return;
             }
 
-            $precio = (float) $producto->precio_renta_dia;
+            $precio = PrecioRentaProductoService::resolver($producto, 'dia', TipoNotaRenta::Equipo);
             $importe = round($precio, 2);
             $impuestos = Impuestos::desglosarIvaIncluido($importe);
 
@@ -946,9 +967,17 @@ class AyudaPage extends Page implements HasActions
         $this->redirect(NotasVentaRentaResource::getUrl('create'), navigate: false);
     }
 
+    private function tipoMaderaM2(?string $tipo): TipoNotaRenta
+    {
+        return match ($tipo) {
+            '2' => TipoNotaRenta::MaderaM2Triplay15,
+            '3' => TipoNotaRenta::MaderaM2Triplay18,
+            default => TipoNotaRenta::MaderaM2Tabla,
+        };
+    }
+
     public function calcula(Get $get,Set $set): void
     {
-        $precioM2ConIva = 130.0;
         $metros = $this->numericState($get('metros'));
         $por_1 = $this->numericState($get('por_1'));
         $por_2 = $this->numericState($get('por_2'));
@@ -957,20 +986,12 @@ class AyudaPage extends Page implements HasActions
         $set('m_cober1',$m_cober1);
         $set('m_cober2',$m_cober2);
         $tip = $get('tipo_madera');
-        $importe_m2 = (float) $metros * $precioM2ConIva;
-        $importe_depo = 0;
-        if($tip == '1'){
-            $importe_depo = $metros * $this->imp_tabla_dep;
-        }
-        if($tip == '2'){
-            $importe_depo = $metros * $this->imp_triqui_dep;
-        }
-        if($tip == '3'){
-            $importe_depo = $metros * $this->imp_tridie_dep;
-        }
+        $calculoRenta = RentaMaderaM2Service::calcular($this->tipoMaderaM2($tip), $metros);
+        $importe_m2 = $calculoRenta['total_renta'];
+        $importe_depo = $calculoRenta['deposito'];
         $set('importe_m2',number_format($importe_m2,2));
         $set('importe_depo',number_format($importe_depo,2));
-        $set('importe_total',number_format($importe_m2 + $importe_depo,2));
+        $set('importe_total',number_format($calculoRenta['total'],2));
 
         // Actualizar propiedades de clase para usar en guardarCotizacion
         $this->importe_m2_principal = $importe_m2;
@@ -1016,7 +1037,12 @@ class AyudaPage extends Page implements HasActions
 
     }
 
-    public function guardarCotizacion(int $clienteId, int $diasRenta = 1): void
+    public function guardarCotizacion(
+        int $clienteId,
+        int $diasRenta = 1,
+        ?TipoNotaRenta $tipoMadera = null,
+        float $metros = 0,
+    ): void
     {
         if ($this->importe_m2_principal <= 0 && $this->importe_depo_principal <= 0) {
             Notification::make()
@@ -1027,18 +1053,19 @@ class AyudaPage extends Page implements HasActions
             return;
         }
 
-        DB::transaction(function () use ($clienteId, $diasRenta) {
+        $tipoMadera ??= TipoNotaRenta::MaderaM2Tabla;
+        $calculo = RentaMaderaM2Service::calcular($tipoMadera, $metros);
+        $productoId = RentaMaderaM2Service::productoRentaM2Id($tipoMadera);
+        $producto = Productos::findOrFail($productoId);
+
+        DB::transaction(function () use ($clienteId, $diasRenta, $tipoMadera, $metros, $calculo, $producto) {
             // Serie fija para cotizaciones
             $serieDefault = 'M';
-
-            // Calcular importes multiplicados por días de renta
-            $importeRenta = ($this->importe_m2_principal / 1.16);
-            $importeDeposito = $this->importe_depo_principal;
-            $subtotal = $importeRenta  + $importeDeposito;
-
-            // Calcular IVA (16%)
-            $iva = $subtotal * 0.16;
-            $total = $subtotal + $iva;
+            $importeRenta = $calculo['subtotal_renta'];
+            $importeDeposito = $calculo['deposito'];
+            $subtotal = $importeRenta;
+            $iva = $calculo['iva_renta'];
+            $total = $calculo['total'];
 
             // Crear cotización
             $cotizacion = Cotizaciones::create([
@@ -1057,28 +1084,20 @@ class AyudaPage extends Page implements HasActions
                 'deposito' => $importeDeposito,
             ]);
 
-            // Crear partida para RENTA
-            $ivaRenta = $importeRenta * 0.16;
             $cotizacion->partidas()->create([
                 'cantidad' => 1,
-                'item' => Productos::query()->where('clave', 'SRENTA-M2')->firstOrFail()->id,
-                'descripcion' => 'RENTA DE MADERA x M2',
-                'valor_unitario' => $importeRenta,
-                'subtotal' => $importeRenta,
-                'impuestos' => $ivaRenta,
-                'total' => $importeRenta + $ivaRenta,
-            ]);
-
-            // Crear partida para DEPOSITO
-            $ivaDeposito = $importeDeposito * 0.16;
-            $cotizacion->partidas()->create([
-                'cantidad' => 1,
-                'item' => Productos::query()->where('clave', 'DEPOGARANTIA')->firstOrFail()->id,
-                'descripcion' => 'DEPOSITO EN GARANTIA',
-                'valor_unitario' => $importeDeposito,
-                'subtotal' => $importeDeposito,
-                'impuestos' => $ivaDeposito,
-                'total' => $importeDeposito + $ivaDeposito,
+                'item' => $producto->id,
+                'descripcion' => $producto->descripcion . ' - ' . $metros . ' M2',
+                'tipo_nota_renta' => $tipoMadera->value,
+                'tipo_renta' => 'dia',
+                'duracion_renta' => 1,
+                'dias_renta' => max(1, $diasRenta),
+                'metros_m2' => $metros,
+                'valor_unitario' => $calculo['precio_renta_m2'],
+                'subtotal' => $calculo['subtotal_renta'],
+                'impuestos' => $calculo['iva_renta'],
+                'total' => $calculo['total_renta'],
+                'deposito' => $calculo['deposito'],
             ]);
 
             Notification::make()
@@ -1089,7 +1108,91 @@ class AyudaPage extends Page implements HasActions
         });
     }
 
-    public function guardarNotaVentaRenta(int $clienteId, int $direccionEntregaId, int $diasRenta = 1, array $sugeridos, array $sugeridos2): ?\App\Models\NotasVentaRenta
+    public function guardarCotizacionLibre(int $clienteId, int $diasRenta, array $cotizar): void
+    {
+        $partidas = [];
+        $subtotal = 0.0;
+        $impuestos = 0.0;
+        $total = 0.0;
+
+        foreach ($cotizar as $fila) {
+            $producto = Productos::find((int) ($fila['clave'] ?? 0));
+            $cantidad = $this->numericState($fila['cantidad'] ?? 0);
+            if (!$producto || $cantidad <= 0) {
+                continue;
+            }
+
+            $precio = PrecioRentaProductoService::resolver($producto, 'dia', TipoNotaRenta::Equipo);
+            $totalPartida = round($precio * $cantidad, 2);
+            $desglose = Impuestos::desglosarIvaIncluido($totalPartida);
+            $partida = [
+                'cantidad' => $cantidad,
+                'item' => $producto->id,
+                'descripcion' => $producto->descripcion,
+                'tipo_nota_renta' => TipoNotaRenta::Equipo->value,
+                'tipo_renta' => 'dia',
+                'duracion_renta' => 1,
+                'dias_renta' => 1,
+                'valor_unitario' => $precio,
+                'subtotal' => $desglose['subtotal'],
+                'impuestos' => $desglose['iva'],
+                'total' => $totalPartida,
+                'deposito' => 0,
+            ];
+
+            $partidas[] = $partida;
+            $subtotal += $partida['subtotal'];
+            $impuestos += $partida['impuestos'];
+            $total += $partida['total'];
+        }
+
+        if ($partidas === []) {
+            Notification::make()
+                ->title('Error')
+                ->body('Debe agregar al menos un producto con cantidad válida en la Cotización Libre.')
+                ->danger()
+                ->send();
+            return;
+        }
+
+        DB::transaction(function () use ($clienteId, $diasRenta, $partidas, $subtotal, $impuestos, $total): void {
+            $cotizacion = Cotizaciones::create([
+                'cliente_id' => $clienteId,
+                'serie' => 'M',
+                'folio' => null,
+                'fecha_emision' => now(),
+                'moneda' => 'MXN',
+                'tipo_cambio' => 1.0,
+                'subtotal' => round($subtotal, 2),
+                'impuestos_total' => round($impuestos, 2),
+                'total' => round($total, 2),
+                'estatus' => 'Activa',
+                'dias_renta' => max(1, $diasRenta),
+                'tipo_cotizacion' => 'renta',
+                'deposito' => 0,
+            ]);
+
+            foreach ($partidas as $partida) {
+                $cotizacion->partidas()->create($partida);
+            }
+
+            Notification::make()
+                ->title('Cotización creada')
+                ->body("Se creó la cotización: {$cotizacion->serie}-{$cotizacion->folio}")
+                ->success()
+                ->send();
+        });
+    }
+
+    public function guardarNotaVentaRenta(
+        int $clienteId,
+        int $direccionEntregaId,
+        int $diasRenta = 1,
+        array $sugeridos,
+        array $sugeridos2,
+        ?string $tipoMaderaSeleccionado = null,
+        float $metros = 0,
+    ): ?\App\Models\NotasVentaRenta
     {
         if ($this->importe_m2_principal <= 0 && $this->importe_depo_principal <= 0) {
             Notification::make()
@@ -1100,20 +1203,13 @@ class AyudaPage extends Page implements HasActions
             return null;
         }
 
+        $tipoMadera = $this->tipoMaderaM2($tipoMaderaSeleccionado);
+        $calculo = RentaMaderaM2Service::calcular($tipoMadera, $metros);
+        $producto = Productos::findOrFail(RentaMaderaM2Service::productoRentaM2Id($tipoMadera));
+        $importeDeposito = $calculo['deposito'];
+        $subtotal = $calculo['subtotal_renta'];
         $serieDefault = 'M';
-
-        // Calcular importes multiplicados por días de renta
-        $importeRenta = ($this->importe_m2_principal / 1.16);
-        $importeDeposito = $this->importe_depo_principal;
-
-        // Calcular IVA solo sobre la renta (el depósito NO lleva IVA)
-        $ivaRenta = $importeRenta * 0.16;
-
-        // Subtotal = solo renta (sin depósito)
-        $subtotal = $importeRenta;
-
-        // Total = Subtotal + IVA Renta + Depósito (sin IVA)
-        $total = $subtotal + $ivaRenta + $importeDeposito;
+        $fechaVencimiento = now()->addDays(max(1, $diasRenta))->toDateString();
 
         // Obtener datos del cliente
         $cliente = Clientes::find($clienteId);
@@ -1122,17 +1218,19 @@ class AyudaPage extends Page implements HasActions
         $notaVenta = NotasVentaRenta::create([
             'cliente_id' => $clienteId,
             'direccion_entrega_id' => $direccionEntregaId,
+            'tipo_nota_renta' => $tipoMadera->value,
             'serie' => $serieDefault,
             'folio' => null, // Se asigna automáticamente
             'fecha_emision' => now(),
             'dias_renta' => $diasRenta,
+            'fecha_vencimiento' => $fechaVencimiento,
             'moneda' => 'MXN',
             'tipo_cambio' => 1.0,
             'deposito' => $importeDeposito,
             'subtotal' => $subtotal,
-            'impuestos_total' => $ivaRenta,
-            'total' => $total,
-            'saldo_pendiente' => $total,
+            'impuestos_total' => $calculo['iva_renta'],
+            'total' => $calculo['total'],
+            'saldo_pendiente' => $calculo['total'],
             'estatus' => 'Activa',
         ]);
 
@@ -1169,12 +1267,19 @@ class AyudaPage extends Page implements HasActions
         // Crear partida para RENTA (sin incluir depósito)
         $notaVenta->partidas()->create([
             'cantidad' => 1,
-            'item' => Productos::query()->where('clave', 'SRENTA-M2')->firstOrFail()->id,
-            'descripcion' => 'RENTA DE MADERA x M2',
-            'valor_unitario' => $importeRenta,
-            'subtotal' => $importeRenta,
-            'impuestos' => $ivaRenta,
-            'total' => $importeRenta + $ivaRenta,
+            'item' => $producto->id,
+            'tipo_nota_renta' => $tipoMadera->value,
+            'tipo_renta' => 'dia',
+            'duracion_renta' => 1,
+            'dias_renta' => max(1, $diasRenta),
+            'fecha_vencimiento' => $fechaVencimiento,
+            'metros_m2' => $metros,
+            'descripcion' => $producto->descripcion . ' - ' . $metros . ' M2',
+            'valor_unitario' => $calculo['precio_renta_m2'],
+            'subtotal' => $calculo['subtotal_renta'],
+            'impuestos' => $calculo['iva_renta'],
+            'total' => $calculo['total_renta'],
+            'deposito' => $calculo['deposito'],
         ]);
 
         // Mapeo de items sugeridos con sus claves (usando coincidencia parcial)
@@ -1270,15 +1375,41 @@ class AyudaPage extends Page implements HasActions
             // Serie fija para notas de venta
             $serieDefault = 'M';
 
-            // Calcular totales
-            $subtotal = 0;
+            $partidas = [];
+            $subtotal = 0.0;
+            $iva = 0.0;
+            $total = 0.0;
             foreach ($cotizar as $partida) {
-                $subtotal += (float)($partida['importe_venta'] ?? 0);
-            }
+                $producto = Productos::find((int) ($partida['clave'] ?? 0));
+                $cantidad = $this->numericState($partida['cantidad'] ?? 0);
+                if (!$producto || $cantidad <= 0) {
+                    continue;
+                }
 
-            // Calcular IVA (16%)
-            $iva = $subtotal * 0.16;
-            $total = $subtotal + $iva;
+                $precioVenta = (float) $producto->precio_venta;
+                $totalPartida = round($precioVenta * $cantidad, 2);
+                $desglose = Impuestos::desglosarIvaIncluido($totalPartida);
+                $partidas[] = [
+                    'cantidad' => $cantidad,
+                    'item' => $producto->id,
+                    'descripcion' => $producto->descripcion,
+                    'valor_unitario' => $precioVenta,
+                    'subtotal' => $desglose['subtotal'],
+                    'impuestos' => $desglose['iva'],
+                    'total' => $totalPartida,
+                ];
+                $subtotal += $desglose['subtotal'];
+                $iva += $desglose['iva'];
+                $total += $totalPartida;
+            }
+            if ($partidas === []) {
+                Notification::make()
+                    ->title('Error')
+                    ->body('La cotización no tiene productos válidos para guardar como Nota de Venta.')
+                    ->danger()
+                    ->send();
+                return;
+            }
 
             // Crear nota de venta venta
             $notaVenta = NotasVentaVenta::create([
@@ -1295,22 +1426,8 @@ class AyudaPage extends Page implements HasActions
                 'estatus' => 'Activa',
             ]);
 
-            // Crear partidas
-            foreach ($cotizar as $partida) {
-                $precioVenta = (float)($partida['precio_venta'] ?? 0);
-                $cantidad = (float)($partida['cantidad'] ?? 1);
-                $subtotalPartida = $precioVenta * $cantidad;
-                $ivaPartida = $subtotalPartida * 0.16;
-
-                $notaVenta->partidas()->create([
-                    'cantidad' => $cantidad,
-                    'item' => $partida['clave'] ?? '',
-                    'descripcion' => $partida['descripcion'] ?? '',
-                    'valor_unitario' => $precioVenta,
-                    'subtotal' => $subtotalPartida,
-                    'impuestos' => $ivaPartida,
-                    'total' => $subtotalPartida + $ivaPartida,
-                ]);
+            foreach ($partidas as $partida) {
+                $notaVenta->partidas()->create($partida);
             }
 
             Notification::make()

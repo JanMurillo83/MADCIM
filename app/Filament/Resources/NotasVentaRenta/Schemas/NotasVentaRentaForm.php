@@ -5,6 +5,7 @@ namespace App\Filament\Resources\NotasVentaRenta\Schemas;
 use App\Enums\TipoNotaRenta;
 use App\Filament\Resources\Clientes\Schemas\ClientesForm;
 use App\Services\RentaMaderaM2Service;
+use App\Services\PrecioRentaProductoService;
 use App\Support\Impuestos;
 use App\Support\Numero;
 use App\Models\ClienteDireccionEntrega;
@@ -56,16 +57,11 @@ class NotasVentaRentaForm
     }
     private static function resolverPrecioBaseRenta(Productos $producto, ?string $tipoRenta, ?TipoNotaRenta $tipoNotaRenta = null): float
     {
-        // Para madera (pieza o M2) el precio es fijo de 1 a 30 días, no multiplicar por duración.
-        if ($tipoNotaRenta?->esMadera() === true) {
-            return (float) $producto->precio_renta_dia;
-        }
-
-        return match ($tipoRenta) {
-            'semana' => (float) $producto->precio_renta_semana,
-            'mes' => (float) $producto->precio_renta_mes,
-            default => (float) $producto->precio_renta_dia,
-        };
+        return PrecioRentaProductoService::resolver(
+            $producto,
+            $tipoRenta,
+            $tipoNotaRenta ?? TipoNotaRenta::Equipo,
+        );
     }
 
     private static function resolverDuracionRenta(Get $get): float

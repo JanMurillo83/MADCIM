@@ -21,6 +21,15 @@ class CreateNotasEnvio extends CreateRecord
 {
     protected static string $resource = NotasEnvioResource::class;
 
+    /**
+     * Keep the shipment, inventory movements, and rental records in one transaction.
+     * If stock validation fails in afterCreate(), the note and its lines must roll back too.
+     */
+    public function hasDatabaseTransactions(): bool
+    {
+        return true;
+    }
+
     protected function mutateFormDataBeforeCreate(array $data): array
     {
         unset($data['nota_venta_venta_id']);
