@@ -149,9 +149,25 @@ class CreateNotasVentaRenta extends CreateRecord
 
     public function buildRentaPeriodoDescription(): HtmlString
     {
-        $data = $this->data ?? [];
+        $data = $this->form->getRawState();
         $fechaEmision = $data['fecha_emision'] ?? Carbon::now()->toDateString();
-        $total = number_format((float) ($data['total'] ?? 0), 2);
+        $numero = static fn (mixed $value): float => (float) str_replace([',', '$', ' '], '', (string) ($value ?? 0));
+        $subtotal = $numero($data['subtotal'] ?? 0);
+        $impuestos = $numero($data['impuestos_total'] ?? 0);
+        $deposito = $numero($data['deposito'] ?? 0);
+        $totalCalculado = round($subtotal + $impuestos + $deposito, 2);
+
+        if ($totalCalculado <= 0) {
+            $totalCalculado = $numero($data['total'] ?? 0);
+        }
+
+        if ($totalCalculado <= 0) {
+            $totalCalculado = collect($data['partidas'] ?? [])->sum(
+                fn (array $partida): float => $numero($partida['total'] ?? 0) + $numero($partida['deposito'] ?? 0),
+            );
+        }
+
+        $total = number_format($totalCalculado, 2);
         $tipos = collect($data['partidas'] ?? [])
             ->map(fn ($partida) => TipoNotaRenta::tryFrom($partida['tipo_nota_renta'] ?? 'equipo'))
             ->filter()
