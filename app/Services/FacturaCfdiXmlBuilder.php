@@ -332,7 +332,7 @@ class FacturaCfdiXmlBuilder
         $retenciones = array_filter($impuestos, static fn (array $impuesto): bool => $impuesto['tipo'] === 'Retencion');
         $xml->startElement('cfdi:Impuestos');
 
-        foreach (['Retenciones' => $retenciones, 'Traslados' => $traslados] as $grupo => $items) {
+        foreach (['Traslados' => $traslados, 'Retenciones' => $retenciones] as $grupo => $items) {
             if ($items === []) {
                 continue;
             }

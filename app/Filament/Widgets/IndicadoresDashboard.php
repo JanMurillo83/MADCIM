@@ -165,6 +165,18 @@ class IndicadoresDashboard extends Widget
 
     private function periodoAnterior(Carbon $inicio, Carbon $fin): array
     {
+        if ($this->periodo === 'mes') {
+            return [$inicio->copy()->subMonth()->startOfMonth(), $inicio->copy()->startOfMonth()->subSecond()];
+        }
+
+        if ($this->periodo === 'anio') {
+            return [$inicio->copy()->subYear()->startOfYear(), $inicio->copy()->startOfYear()->subSecond()];
+        }
+
+        if ($this->periodo === 'hoy') {
+            return [$inicio->copy()->subDay()->startOfDay(), $inicio->copy()->startOfDay()->subSecond()];
+        }
+
         $days = $inicio->diffInDays($fin) + 1;
 
         return [$inicio->copy()->subDays($days), $inicio->copy()->subSecond()];
