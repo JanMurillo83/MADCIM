@@ -58,6 +58,7 @@ class CreateFacturasCfdi extends CreateRecord
             $notasRentaIds,
             filled($data['cliente_id'] ?? null) ? (int) $data['cliente_id'] : null,
             filled($data['sucursal_id'] ?? null) ? (int) $data['sucursal_id'] : null,
+            $esquemaImpuestos === 'persona_moral',
         );
         $partidasManuales = collect((array) ($this->data['partidas'] ?? $data['partidas'] ?? []))
             ->filter(static function (mixed $partida): bool {
@@ -95,7 +96,7 @@ class CreateFacturasCfdi extends CreateRecord
                     || (float) ($partida['impuestos'] ?? 0) <= 0) {
                     return 0.0;
                 }
-                return round((float) ($partida['subtotal'] ?? 0) * 0.106667, 2);
+                return round((float) ($partida['subtotal'] ?? 0) * FacturaCfdiNotasService::TASA_RETENCION_RENTA, 2);
             }, $partidas)), 2)
             : 0.0;
         $data['esquema_impuestos'] = $esquemaImpuestos;
@@ -148,14 +149,14 @@ class CreateFacturasCfdi extends CreateRecord
             $partida->impuestos()->delete();
             $partida->impuestos()->create([
                 'tipo' => 'Traslado', 'impuesto' => '002', 'tipo_factor' => 'Tasa',
-                'tasa_o_cuota' => 0.160000, 'base' => $base, 'importe' => $iva,
+                'tasa_o_cuota' => FacturaCfdiNotasService::TASA_IVA_RENTA, 'base' => $base, 'importe' => $iva,
             ]);
 
             if ($this->record->esquema_impuestos === 'persona_moral') {
                 $partida->impuestos()->create([
                     'tipo' => 'Retencion', 'impuesto' => '002', 'tipo_factor' => 'Tasa',
-                    'tasa_o_cuota' => 0.106667, 'base' => $base,
-                    'importe' => round($base * 0.106667, 2),
+                    'tasa_o_cuota' => FacturaCfdiNotasService::TASA_RETENCION_RENTA, 'base' => $base,
+                    'importe' => round($base * FacturaCfdiNotasService::TASA_RETENCION_RENTA, 2),
                 ]);
             }
         }

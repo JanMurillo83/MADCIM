@@ -13,6 +13,10 @@ use Illuminate\Validation\ValidationException;
 
 class FacturaCfdiNotasService
 {
+    public const TASA_IVA_RENTA = 0.16;
+
+    public const TASA_RETENCION_RENTA = 0.106667;
+
     /**
      * @return array<int, string>
      */
@@ -67,6 +71,7 @@ class FacturaCfdiNotasService
         array $notasRentaIds,
         ?int $clienteId,
         ?int $sucursalId,
+        bool $conservarTotalNetoConRetencion = false,
     ): array {
         $notasVentaIds = $this->normalizarIds($notasVentaIds);
         $notasRentaIds = $this->normalizarIds($notasRentaIds);
@@ -108,6 +113,7 @@ class FacturaCfdiNotasService
         }
 
         $partidas = [];
+        $totalNetoObjetivo = 0.0;
 
         foreach ($notasVenta as $nota) {
             foreach ($nota->partidas as $partida) {
@@ -120,8 +126,16 @@ class FacturaCfdiNotasService
                 if ($this->esDepositoGarantia($partida->producto, (string) $partida->descripcion)) {
                     continue;
                 }
-                $partidas[] = $this->mapearPartidaRenta($nota, $partida);
+                $partidaFactura = $this->mapearPartidaRenta($nota, $partida);
+                $totalNetoObjetivo += (float) $partidaFactura['total'];
+                $partidas[] = $conservarTotalNetoConRetencion
+                    ? $this->ajustarPartidaParaConservarTotalNeto($partidaFactura)
+                    : $partidaFactura;
             }
+        }
+
+        if ($conservarTotalNetoConRetencion && $partidas !== []) {
+            $partidas = $this->reconciliarTotalNetoRetenido($partidas, round($totalNetoObjetivo, 2));
         }
 
         return $partidas;
@@ -275,5 +289,129 @@ class FacturaCfdiNotasService
             'impuestos' => $impuestos,
             'total' => $subtotal + $impuestos,
         ];
+    }
+
+    /**
+     * Grosses up the taxable base so that IVA less the configured withholding
+     * leaves the original rent line total unchanged.
+     *
+     * @param  array<string, mixed>  $partida
+     * @return array<string, mixed>
+     */
+    private function ajustarPartidaParaConservarTotalNeto(array $partida): array
+    {
+        $totalObjetivo = round((float) ($partida['total'] ?? 0), 2);
+        $cantidad = (float) ($partida['cantidad'] ?? 0);
+
+        if ($totalObjetivo <= 0 || $cantidad <= 0 || (float) ($partida['impuestos'] ?? 0) <= 0) {
+            return $partida;
+        }
+
+        $tasaIva = self::TASA_IVA_RENTA;
+        $tasaRetencion = self::TASA_RETENCION_RENTA;
+        $baseIdeal = $totalObjetivo / (1 + $tasaIva - $tasaRetencion);
+        $centro = (int) round($baseIdeal * 100);
+        $mejor = null;
+        $mejorError = INF;
+        $mejorDistancia = INF;
+
+        for ($centavos = $centro - 100; $centavos <= $centro + 100; $centavos++) {
+            $base = round($centavos / 100, 2);
+            $iva = round($base * $tasaIva, 2);
+            $retenido = round($base * $tasaRetencion, 2);
+            $neto = round($base + $iva - $retenido, 2);
+            $error = abs($neto - $totalObjetivo);
+            $distancia = abs($base - $baseIdeal);
+
+            if ($error < $mejorError || ($error === $mejorError && $distancia < $mejorDistancia)) {
+                $mejor = ['base' => $base, 'iva' => $iva];
+                $mejorError = $error;
+                $mejorDistancia = $distancia;
+            }
+        }
+
+        if ($mejor === null) {
+            throw ValidationException::withMessages([
+                'data.notas_renta_ids' => 'No fue posible cuadrar el total de la renta con la retención aplicada. Revise los importes de la nota.',
+            ]);
+        }
+
+        $partida['subtotal'] = $mejor['base'];
+        $partida['impuestos'] = $mejor['iva'];
+        $partida['valor_unitario'] = $mejor['base'] / $cantidad;
+        $partida['total'] = round($mejor['base'] + $mejor['iva'], 2);
+
+        return $partida;
+    }
+
+    /**
+     * Distributes any cent rounding remainder so the rental concepts net to
+     * their original billable total after withholding.
+     *
+     * @param  array<int, array<string, mixed>>  $partidas
+     * @return array<int, array<string, mixed>>
+     */
+    private function reconciliarTotalNetoRetenido(array $partidas, float $totalNetoObjetivo): array
+    {
+        $netoActual = static function (array $conceptos): float {
+            $total = 0.0;
+            foreach ($conceptos as $concepto) {
+                $total += (float) ($concepto['total'] ?? 0);
+                if (str_starts_with((string) ($concepto['no_identificacion'] ?? ''), 'NVR:')
+                    && (float) ($concepto['impuestos'] ?? 0) > 0) {
+                    $total -= round((float) ($concepto['subtotal'] ?? 0) * self::TASA_RETENCION_RENTA, 2);
+                }
+            }
+
+            return round($total, 2);
+        };
+
+        if ($netoActual($partidas) === $totalNetoObjetivo) {
+            return $partidas;
+        }
+
+        $mejor = null;
+        $mejorDistancia = INF;
+        foreach ($partidas as $indice => $partida) {
+            if (! str_starts_with((string) ($partida['no_identificacion'] ?? ''), 'NVR:')
+                || (float) ($partida['impuestos'] ?? 0) <= 0) {
+                continue;
+            }
+
+            $baseActual = round((float) ($partida['subtotal'] ?? 0), 2);
+            $centavosActuales = (int) round($baseActual * 100);
+            for ($desfase = -200; $desfase <= 200; $desfase++) {
+                $base = round(($centavosActuales + $desfase) / 100, 2);
+                if ($base <= 0) {
+                    continue;
+                }
+
+                $iva = round($base * self::TASA_IVA_RENTA, 2);
+                $totalPartida = round($base + $iva, 2);
+                $candidato = $partidas;
+                $candidato[$indice]['subtotal'] = $base;
+                $candidato[$indice]['impuestos'] = $iva;
+                $candidato[$indice]['total'] = $totalPartida;
+                $candidato[$indice]['valor_unitario'] = $base / (float) $partida['cantidad'];
+
+                if ($netoActual($candidato) !== $totalNetoObjetivo) {
+                    continue;
+                }
+
+                $distancia = abs($desfase);
+                if ($distancia < $mejorDistancia) {
+                    $mejor = $candidato;
+                    $mejorDistancia = $distancia;
+                }
+            }
+        }
+
+        if ($mejor === null) {
+            throw ValidationException::withMessages([
+                'data.notas_renta_ids' => 'No fue posible ajustar los centavos para conservar el total facturable de la nota.',
+            ]);
+        }
+
+        return $mejor;
     }
 }

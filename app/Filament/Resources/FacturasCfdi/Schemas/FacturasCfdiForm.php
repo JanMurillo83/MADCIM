@@ -105,7 +105,7 @@ class FacturasCfdiForm
             if (($get('../../esquema_impuestos') ?? 'persona_fisica') === 'persona_moral'
                 && str_starts_with((string) ($partida['no_identificacion'] ?? ''), 'NVR:')
                 && (float) ($partida['impuestos'] ?? 0) > 0) {
-                $retenido += round((float) ($partida['subtotal'] ?? 0) * 0.106667, 2);
+                $retenido += round((float) ($partida['subtotal'] ?? 0) * FacturaCfdiNotasService::TASA_RETENCION_RENTA, 2);
             }
         }
 
@@ -129,7 +129,7 @@ class FacturasCfdiForm
             if ($esquema === 'persona_moral'
                 && str_starts_with((string) ($partida['no_identificacion'] ?? ''), 'NVR:')
                 && (float) ($partida['impuestos'] ?? 0) > 0) {
-                $retenido += round((float) ($partida['subtotal'] ?? 0) * 0.106667, 2);
+                $retenido += round((float) ($partida['subtotal'] ?? 0) * FacturaCfdiNotasService::TASA_RETENCION_RENTA, 2);
             }
         }
 
@@ -141,11 +141,17 @@ class FacturasCfdiForm
 
     private static function actualizarPartidasDesdeNotas(Get $get, Set $set): void
     {
+        $notasVentaIds = (array) $get('notas_venta_ids');
+        $notasRentaIds = (array) $get('notas_renta_ids');
+        $esquema = $notasRentaIds !== [] && $notasVentaIds === []
+            ? (string) ($get('esquema_impuestos') ?? 'persona_fisica')
+            : 'persona_fisica';
         $partidasNotas = app(FacturaCfdiNotasService::class)->construirPartidas(
-            (array) $get('notas_venta_ids'),
-            (array) $get('notas_renta_ids'),
+            $notasVentaIds,
+            $notasRentaIds,
             filled($get('cliente_id')) ? (int) $get('cliente_id') : null,
             filled($get('sucursal_id')) ? (int) $get('sucursal_id') : null,
+            $esquema === 'persona_moral',
         );
 
         $partidasManuales = collect((array) $get('partidas'))
@@ -167,9 +173,6 @@ class FacturasCfdiForm
 
         $partidas = [...$partidasNotas, ...$partidasManuales];
         $set('partidas', $partidas);
-        $esquema = ($get('notas_renta_ids') ?? []) !== [] && ($get('notas_venta_ids') ?? []) === []
-            ? (string) ($get('esquema_impuestos') ?? 'persona_fisica')
-            : 'persona_fisica';
         $set('esquema_impuestos', $esquema);
         self::recalculateFormTotales($partidas, $set, $esquema);
     }
@@ -254,9 +257,7 @@ class FacturasCfdiForm
                             ->required()
                             ->live()
                             ->visible(fn (Get $get): bool => filled($get('notas_renta_ids')) && blank($get('notas_venta_ids')))
-                            ->afterStateUpdated(function (Get $get, Set $set, $state): void {
-                                self::recalculateFormTotales((array) $get('partidas'), $set, (string) $state);
-                            }),
+                            ->afterStateUpdated(fn (Get $get, Set $set) => self::actualizarPartidasDesdeNotas($get, $set)),
                         Select::make('cliente_id')
                             ->label('Cliente')
                             ->relationship('cliente', 'nombre')
