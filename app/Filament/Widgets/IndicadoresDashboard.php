@@ -85,7 +85,8 @@ class IndicadoresDashboard extends Widget
         $definitions = [
             'ventas' => ['Ventas', 'green', 'heroicon-o-chart-bar-square'], 'madera' => ['Renta de madera', 'brown', 'heroicon-o-rectangle-group'],
             'equipo' => ['Renta de equipo', 'orange', 'heroicon-o-wrench-screwdriver'], 'depositos' => ['Depósitos cobrados', 'blue', 'heroicon-o-banknotes'],
-            'pendientes' => ['Depósitos pendientes a devolver', 'red', 'heroicon-o-document-currency-dollar'],
+            'pendientes' => ['Depósitos pendientes por aplicar', 'red', 'heroicon-o-document-currency-dollar'],
+            'por_devolver' => ['Depósitos pendientes a devolver', 'brown', 'heroicon-o-banknotes'],
         ];
         $metrics = [];
         foreach ($definitions as $key => [$label, $color, $icon]) {
@@ -188,6 +189,7 @@ class IndicadoresDashboard extends Widget
             'ventas' => $this->ventas($inicio, $fin), 'madera' => $this->rentaPorLinea($inicio, $fin, 'MADERA'), 'equipo' => $this->rentaPorLinea($inicio, $fin, 'EQUIPO'),
             'depositos' => $this->depositosCobrados($inicio, $fin),
             'pendientes' => $this->depositosPendientes($inicio, $fin),
+            'por_devolver' => $this->depositosPorDevolver($inicio, $fin),
         };
     }
 
@@ -283,6 +285,111 @@ class IndicadoresDashboard extends Widget
             ->whereBetween('fecha_emision', [$inicio, $fin])
             ->where('estatus', '!=', 'Cancelada')
             ->sum('deposito');
+    }
+
+    /**
+     * Outstanding wood deposits for the selected rental-note period.
+     * A deposit remains a liability until it is applied to a shortage or
+     * actually paid back through caja. Merely returning the wood is not
+     * enough to remove it while the refund is still pending in caja.
+     */
+    private function depositosPorDevolver(Carbon $inicio, Carbon $fin): float
+    {
+        $notas = $this->scope(NotasVentaRenta::query())
+            ->whereBetween('fecha_emision', [$inicio, $fin])
+            ->where('estatus', '!=', 'Cancelada')
+            ->where('deposito', '>', 0)
+            ->get(['id', 'deposito']);
+
+        if ($notas->isEmpty()) {
+            return 0.0;
+        }
+
+        $depositosPorNota = $notas->mapWithKeys(fn (NotasVentaRenta $nota): array => [
+            (int) $nota->id => (float) $nota->deposito,
+        ]);
+        $idsPeriodo = $depositosPorNota->keys();
+        $ajustesPorNota = $idsPeriodo->mapWithKeys(fn (int $id): array => [$id => 0.0]);
+
+        // A closure can cover multiple rental notes. Allocate applied deposits
+        // and caja refunds in proportion to each note's original deposit.
+        $cierres = $this->scope(CierreDevolucionRenta::query())
+            ->whereIn('estatus', ['Pendiente', 'PendienteCaja', 'Procesado'])
+            ->get(['id', 'nota_ids', 'deposito_aplicado']);
+        $cierresPorId = $cierres->keyBy('id');
+        $idsRelacionados = $cierres->flatMap(fn (CierreDevolucionRenta $cierre): array =>
+            collect($cierre->nota_ids ?? [])->map(fn ($id): int => (int) $id)->all()
+        )->unique()->values();
+        $depositosRelacionados = NotasVentaRenta::withoutGlobalScope('sucursal')
+            ->whereIn('id', $idsRelacionados)
+            ->pluck('deposito', 'id')
+            ->map(fn ($deposito): float => (float) $deposito);
+
+        foreach ($cierres as $cierre) {
+            $idsCierre = collect($cierre->nota_ids ?? [])->map(fn ($id): int => (int) $id);
+            $baseCierre = (float) $idsCierre->sum(fn (int $id): float => $depositosRelacionados[$id] ?? 0.0);
+            if ($baseCierre <= 0 || (float) $cierre->deposito_aplicado <= 0) {
+                continue;
+            }
+            foreach ($idsCierre as $id) {
+                if ($ajustesPorNota->has($id)) {
+                    $proporcion = ($depositosRelacionados[$id] ?? 0.0) / $baseCierre;
+                    $ajustesPorNota->put($id, $ajustesPorNota[$id] + (float) $cierre->deposito_aplicado * $proporcion);
+                }
+            }
+        }
+
+        $movimientos = CajaMovimiento::query()
+            ->visibleEnCaja()
+            ->where('tipo', 'Egreso')
+            ->where('fuente', 'Devolución depósito renta')
+            ->whereIn('movimentable_type', [NotasVentaRenta::class, DevolucionesRenta::class, CierreDevolucionRenta::class])
+            ->get(['importe', 'movimentable_type', 'movimentable_id']);
+
+        $devolucionNotaIds = DevolucionesRenta::withoutGlobalScope('sucursal')
+            ->whereIn('id', $movimientos->where('movimentable_type', DevolucionesRenta::class)->pluck('movimentable_id')->unique())
+            ->where('estatus', '!=', 'Cancelada')
+            ->pluck('documento_origen_id', 'id');
+
+        foreach ($movimientos as $movimiento) {
+            $importe = (float) $movimiento->importe;
+            if ($movimiento->movimentable_type === NotasVentaRenta::class) {
+                $notaId = (int) $movimiento->movimentable_id;
+                if ($ajustesPorNota->has($notaId)) {
+                    $ajustesPorNota->put($notaId, $ajustesPorNota[$notaId] + $importe);
+                }
+                continue;
+            }
+
+            if ($movimiento->movimentable_type === DevolucionesRenta::class) {
+                $notaId = (int) ($devolucionNotaIds[$movimiento->movimentable_id] ?? 0);
+                if ($ajustesPorNota->has($notaId)) {
+                    $ajustesPorNota->put($notaId, $ajustesPorNota[$notaId] + $importe);
+                }
+                continue;
+            }
+
+            $cierre = $cierresPorId->get((int) $movimiento->movimentable_id);
+            if (! $cierre) {
+                continue;
+            }
+            $idsCierre = collect($cierre->nota_ids ?? [])->map(fn ($id): int => (int) $id);
+            $baseCierre = (float) $idsCierre->sum(fn (int $id): float => $depositosRelacionados[$id] ?? 0.0);
+            if ($baseCierre <= 0) {
+                continue;
+            }
+            foreach ($idsCierre as $id) {
+                if ($ajustesPorNota->has($id)) {
+                    $proporcion = ($depositosRelacionados[$id] ?? 0.0) / $baseCierre;
+                    $ajustesPorNota->put($id, $ajustesPorNota[$id] + $importe * $proporcion);
+                }
+            }
+        }
+
+        return round((float) $notas->sum(fn (NotasVentaRenta $nota): float => max(
+            0,
+            (float) $nota->deposito - (float) ($ajustesPorNota[$nota->id] ?? 0),
+        )), 2);
     }
 
     private function chartData(Carbon $inicio, Carbon $fin, Collection $sucursales): array
@@ -453,7 +560,7 @@ class IndicadoresDashboard extends Widget
         $start = now()->copy()->startOfYear();
         $end = now()->copy()->endOfYear();
         $items = [];
-        foreach (['ventas', 'madera', 'equipo', 'depositos', 'pendientes'] as $key) {
+        foreach (['ventas', 'madera', 'equipo', 'depositos', 'pendientes', 'por_devolver'] as $key) {
             $items[$key] = ['value' => $this->metric($key, $start, $end), 'branches' => $this->branchMetric($key, $start, $end, $sucursales)];
         }
 

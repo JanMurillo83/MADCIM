@@ -7,7 +7,7 @@
             <label class="mc-month-filter"><select wire:model.live="mes" @disabled($periodo !== 'mes')>@for($i = 0; $i < 24; $i++) @php($date = now()->startOfMonth()->subMonths($i))<option value="{{ $date->format('Y-m') }}">{{ ucfirst($date->locale('es')->translatedFormat('F Y')) }}</option>@endfor</select></label>
         </div>
     </header>
-    <section class="mc-kpis">@foreach($metrics as $key => $metric)@if($key === 'pendientes')<a class="mc-kpi-link" href="{{ $urls['depositos'] }}" title="Consultar depósitos pendientes"><x-dashboard.kpi-card :metric="$metric" /></a>@else<x-dashboard.kpi-card :metric="$metric" />@endif @endforeach</section>
+    <section class="mc-kpis">@foreach($metrics as $key => $metric)@if(in_array($key, ['pendientes', 'por_devolver'], true))<a class="mc-kpi-link" href="{{ $urls['depositos'] }}" title="Consultar depósitos"><x-dashboard.kpi-card :metric="$metric" /></a>@else<x-dashboard.kpi-card :metric="$metric" />@endif @endforeach</section>
     <section class="mc-kpis mc-kpis-secondary"><a class="mc-kpi-link" href="{{ $urls['inventario'] }}" title="Abrir inventario"><x-dashboard.kpi-card :metric="$inventoryMetric" /></a><a class="mc-kpi-link" href="{{ $urls['madera'] }}" title="Consultar madera vencida"><x-dashboard.kpi-card :metric="$woodMetric" /></a></section>
     <div class="mc-layout">
         <div class="mc-main-content">
