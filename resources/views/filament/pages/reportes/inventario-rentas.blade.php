@@ -1,6 +1,45 @@
 <x-filament-panels::page>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
+    <style>
+        .mc-rentas-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .85rem; align-items: end; }
+        .mc-rentas-filter { display: grid; min-width: 0; gap: .35rem; color: #344239; font-size: .78rem; font-weight: 700; }
+        .mc-rentas-filter select { box-sizing: border-box; display: block; width: 100%; min-width: 0; height: 2.65rem; border: 1px solid #d7dfd9; border-radius: .55rem; background: #fff; padding: .55rem 2rem .55rem .7rem; color: #26362c; font-size: .85rem; font-weight: 500; }
+        .mc-rentas-filter select:disabled { background: #f4f6f4; color: #78827b; cursor: not-allowed; }
+        .mc-rentas-summary { display: grid; grid-template-columns: minmax(190px, 1fr) minmax(380px, 1.65fr) minmax(280px, 1.3fr); align-items: center; gap: 1.25rem; }
+        .mc-rentas-summary-product { min-width: 0; color: #647067; font-size: .82rem; }
+        .mc-rentas-summary-product strong { display: block; margin-top: .25rem; color: #14532d; font-size: 1.15rem; line-height: 1.3; overflow-wrap: anywhere; }
+        .mc-rentas-summary-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; min-width: 0; }
+        .mc-rentas-summary-stats > div { display: grid; min-width: 0; min-height: 5.2rem; justify-items: center; align-content: center; gap: .15rem; padding: .65rem .45rem; border: 1px solid #e1e6e2; border-radius: .75rem; text-align: center; }
+        .mc-rentas-summary-stats strong { font-size: clamp(1.35rem, 2vw, 1.85rem); line-height: 1.05; white-space: nowrap; }
+        .mc-rentas-total { color: #14532d; }
+        .mc-rentas-available { color: #047857; }
+        .mc-rentas-rented { color: #92400e; }
+        .mc-rentas-summary-stats span, .mc-rentas-summary-availability > div:first-child { color: #657168; font-size: .76rem; }
+        .mc-rentas-summary-availability { min-width: 0; }
+        .mc-rentas-summary-bar { display: flex; width: 100%; height: .8rem; margin-top: .55rem; overflow: hidden; border-radius: 999px; background: #edf0ee; }
+        .mc-rentas-summary-bar span { display: block; min-width: 0; height: 100%; }
+        .mc-rentas-summary-bar .mc-rentas-available, .mc-rentas-summary-legend .mc-rentas-available { background-color: #059669; }
+        .mc-rentas-summary-bar .mc-rentas-rented, .mc-rentas-summary-legend .mc-rentas-rented { background-color: #b45309; }
+        .mc-rentas-summary-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .4rem .8rem; margin-top: .5rem; color: #4c5a50; font-size: .75rem; font-weight: 600; }
+        .mc-rentas-summary-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+        .mc-rentas-summary-legend i { width: .55rem; height: .55rem; border-radius: 999px; }
+        @media (max-width: 1100px) {
+            .mc-rentas-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .mc-rentas-summary { grid-template-columns: minmax(180px, .8fr) minmax(0, 1.5fr); }
+            .mc-rentas-summary-availability { grid-column: 1 / -1; }
+        }
+        @media (max-width: 680px) {
+            .mc-rentas-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .mc-rentas-summary { grid-template-columns: minmax(0, 1fr); }
+            .mc-rentas-summary-availability { grid-column: auto; }
+        }
+        @media (max-width: 440px) {
+            .mc-rentas-filters, .mc-rentas-summary-stats { grid-template-columns: minmax(0, 1fr); }
+            .mc-rentas-summary-stats > div { min-height: 4.2rem; }
+        }
+    </style>
+
     <div class="mc-rentas-inventory space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-3">
@@ -33,11 +72,11 @@
         <div wire:key="inventario-rentas-resumen-{{ $producto_id ?? 'todos' }}" class="mc-rentas-summary rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <div class="mc-rentas-summary-product"><div>Producto seleccionado</div><strong>{{ $resumen['nombre'] }}</strong></div>
             <div class="mc-rentas-summary-stats">
-                <div><strong class="text-emerald-900">{{ number_format($resumen['total'], 0) }}</strong><span>Total real</span></div>
-                <div><strong class="text-emerald-700">{{ number_format($resumen['disponible'], 0) }}</strong><span>Disponibles</span></div>
-                <div><strong class="text-amber-800">{{ number_format($resumen['rentado'], 0) }}</strong><span>Rentadas</span></div>
+                <div><strong class="mc-rentas-total">{{ number_format($resumen['total'], 0) }}</strong><span>Total real</span></div>
+                <div><strong class="mc-rentas-available">{{ number_format($resumen['disponible'], 0) }}</strong><span>Disponibles</span></div>
+                <div><strong class="mc-rentas-rented">{{ number_format($resumen['rentado'], 0) }}</strong><span>Rentadas</span></div>
             </div>
-            <div class="mc-rentas-summary-availability"><div>Disponibilidad del producto</div><div class="mc-rentas-summary-bar" role="img" aria-label="{{ number_format($resumen['disponible'], 0) }} disponibles y {{ number_format($resumen['rentado'], 0) }} rentadas"><span class="bg-emerald-600" style="width: {{ $porcentajeDisponible }}%"></span><span class="bg-amber-700" style="width: {{ 100 - $porcentajeDisponible }}%"></span></div><div class="mc-rentas-summary-legend"><span><i class="bg-emerald-600"></i>{{ number_format($resumen['disponible'], 0) }} disponibles</span><span><i class="bg-amber-700"></i>{{ number_format($resumen['rentado'], 0) }} rentadas</span></div></div>
+            <div class="mc-rentas-summary-availability"><div>Disponibilidad del producto</div><div class="mc-rentas-summary-bar" role="img" aria-label="{{ number_format($resumen['disponible'], 0) }} disponibles y {{ number_format($resumen['rentado'], 0) }} rentadas"><span class="mc-rentas-available" style="width: {{ $porcentajeDisponible }}%"></span><span class="mc-rentas-rented" style="width: {{ 100 - $porcentajeDisponible }}%"></span></div><div class="mc-rentas-summary-legend"><span><i class="mc-rentas-available"></i>{{ number_format($resumen['disponible'], 0) }} disponibles</span><span><i class="mc-rentas-rented"></i>{{ number_format($resumen['rentado'], 0) }} rentadas</span></div></div>
         </div>
 
         <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
