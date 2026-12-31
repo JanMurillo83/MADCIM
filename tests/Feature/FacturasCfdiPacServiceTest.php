@@ -110,7 +110,7 @@ class FacturasCfdiPacServiceTest extends TestCase
             });
     }
 
-    public function test_suma_traslados_sin_redondear_cada_concepto_a_decimales_de_moneda(): void
+    public function test_resumen_traslados_suma_importes_de_conceptos_redondeados_a_decimales_de_moneda(): void
     {
         $factura = $this->crearFactura();
         $this->configurarPac();
@@ -158,9 +158,9 @@ class FacturasCfdiPacServiceTest extends TestCase
             foreach ($trasladosConceptos ?? [] as $trasladoConcepto) {
                 $this->assertSame('0.00', $trasladoConcepto->attributes?->getNamedItem('Importe')?->nodeValue);
             }
-            $this->assertSame('0.01', $trasladoResumen?->attributes?->getNamedItem('Importe')?->nodeValue);
+            $this->assertSame('0.00', $trasladoResumen?->attributes?->getNamedItem('Importe')?->nodeValue);
             $this->assertSame('0.06', $trasladoResumen?->attributes?->getNamedItem('Base')?->nodeValue);
-            $this->assertSame('0.01', $impuestosComprobante?->attributes?->getNamedItem('TotalImpuestosTrasladados')?->nodeValue);
+            $this->assertSame('0.00', $impuestosComprobante?->attributes?->getNamedItem('TotalImpuestosTrasladados')?->nodeValue);
 
             return true;
         });

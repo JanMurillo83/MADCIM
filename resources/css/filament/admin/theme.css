@@ -1161,4 +1161,177 @@
     .fi-ta-cell.fi-ta-selection-cell {
         @apply py-1;
     }
+
+    .mc-rentas-filters {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.85rem;
+        align-items: end;
+    }
+
+    .mc-rentas-filter {
+        display: grid;
+        min-width: 0;
+        gap: 0.35rem;
+        color: #344239;
+        font-size: 0.78rem;
+        font-weight: 700;
+    }
+
+    .mc-rentas-filter select {
+        box-sizing: border-box;
+        display: block;
+        width: 100%;
+        min-width: 0;
+        height: 2.65rem;
+        border: 1px solid #d7dfd9;
+        border-radius: 0.55rem;
+        background-color: #fff;
+        padding: 0.55rem 2rem 0.55rem 0.7rem;
+        color: #26362c;
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+
+    .mc-rentas-filter select:disabled {
+        background-color: #f4f6f4;
+        color: #78827b;
+        cursor: not-allowed;
+    }
+
+    .mc-rentas-summary {
+        display: grid;
+        grid-template-columns: minmax(190px, 1fr) minmax(380px, 1.65fr) minmax(280px, 1.3fr);
+        align-items: center;
+        gap: 1.25rem;
+    }
+
+    .mc-rentas-summary-product {
+        min-width: 0;
+        color: #647067;
+        font-size: 0.82rem;
+    }
+
+    .mc-rentas-summary-product strong {
+        display: block;
+        margin-top: 0.25rem;
+        color: #14532d;
+        font-size: 1.15rem;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+
+    .mc-rentas-summary-stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.65rem;
+        min-width: 0;
+    }
+
+    .mc-rentas-summary-stats > div {
+        display: grid;
+        min-width: 0;
+        justify-items: center;
+        align-content: center;
+        gap: 0.15rem;
+        min-height: 5.2rem;
+        padding: 0.65rem 0.45rem;
+        border: 1px solid #e1e6e2;
+        border-radius: 0.75rem;
+        text-align: center;
+    }
+
+    .mc-rentas-summary-stats strong {
+        font-size: clamp(1.35rem, 2vw, 1.85rem);
+        line-height: 1.05;
+        white-space: nowrap;
+    }
+
+    .mc-rentas-summary-stats span,
+    .mc-rentas-summary-availability > div:first-child {
+        color: #657168;
+        font-size: 0.76rem;
+    }
+
+    .mc-rentas-summary-availability {
+        min-width: 0;
+    }
+
+    .mc-rentas-summary-bar {
+        display: flex;
+        width: 100%;
+        height: 0.8rem;
+        margin-top: 0.55rem;
+        overflow: hidden;
+        border-radius: 999px;
+        background: #edf0ee;
+    }
+
+    .mc-rentas-summary-bar span {
+        display: block;
+        min-width: 0;
+        height: 100%;
+    }
+
+    .mc-rentas-summary-legend {
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.4rem 0.8rem;
+        margin-top: 0.5rem;
+        color: #4c5a50;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .mc-rentas-summary-legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    .mc-rentas-summary-legend i {
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 999px;
+    }
+
+    @media (max-width: 1100px) {
+        .mc-rentas-filters {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .mc-rentas-summary {
+            grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1.5fr);
+        }
+
+        .mc-rentas-summary-availability {
+            grid-column: 1 / -1;
+        }
+    }
+
+    @media (max-width: 680px) {
+        .mc-rentas-filters {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .mc-rentas-summary {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .mc-rentas-summary-availability {
+            grid-column: auto;
+        }
+    }
+
+    @media (max-width: 440px) {
+        .mc-rentas-filters,
+        .mc-rentas-summary-stats {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .mc-rentas-summary-stats > div {
+            min-height: 4.2rem;
+        }
+    }
 }

@@ -17,7 +17,7 @@ trait BelongsToSucursalScope
                 return;
             }
 
-            if ($user->isAdmin() ?? false) {
+            if ($user->canViewAllBranches() ?? false) {
                 return;
             }
 

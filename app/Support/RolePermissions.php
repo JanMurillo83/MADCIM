@@ -5,6 +5,7 @@ namespace App\Support;
 class RolePermissions
 {
     public const ROLE_ADMIN = 'Administrador';
+    public const ROLE_CONSULTAS = 'Consultas';
     public const ROLE_SUPERVISOR = 'Supervisor';
     public const ROLE_CAJERO = 'Cajero';
     public const ROLE_VENDEDOR = 'Vendedor';
@@ -187,6 +188,7 @@ class RolePermissions
         'App\\Filament\\Pages\\Reportes\\DetallePorCliente' => [self::ROLE_ADMIN, self::ROLE_SUPERVISOR],
         'App\\Filament\\Pages\\Reportes\\Inventario' => [self::ROLE_ADMIN, self::ROLE_SUPERVISOR],
         'App\\Filament\\Pages\\Reportes\\ExistenciaPorSucursal' => [self::ROLE_ADMIN, self::ROLE_SUPERVISOR],
+        'App\\Filament\\Pages\\Reportes\\InventarioRentas' => [self::ROLE_ADMIN, self::ROLE_SUPERVISOR],
         'App\\Filament\\Pages\\Reportes\\ProductosMasRentados' => [self::ROLE_ADMIN, self::ROLE_SUPERVISOR],
         'App\\Filament\\Pages\\Reportes\\RentasActivasVencidas' => [self::ROLE_ADMIN, self::ROLE_SUPERVISOR],
         'App\\Filament\\Pages\\Reportes\\VentasPorLinea' => [self::ROLE_ADMIN, self::ROLE_SUPERVISOR],
@@ -199,8 +201,32 @@ class RolePermissions
         'App\\Filament\\Pages\\Reportes\\ConcentradoHistorico' => [self::ROLE_ADMIN, self::ROLE_SUPERVISOR],
     ];
 
+    public const CONSULTA_PAGES = [
+        'App\\Filament\\Pages\\Reportes\\CentroReportes',
+        'App\\Filament\\Pages\\Reportes\\ReporteDiario',
+        'App\\Filament\\Pages\\Reportes\\CajaDiaria',
+        'App\\Filament\\Pages\\Reportes\\CortesCaja',
+        'App\\Filament\\Pages\\Reportes\\CuentasPorCobrar',
+        'App\\Filament\\Pages\\Reportes\\DetallePorCliente',
+        'App\\Filament\\Pages\\Reportes\\ProductosMasRentados',
+        'App\\Filament\\Pages\\Reportes\\RentasActivasVencidas',
+        'App\\Filament\\Pages\\Reportes\\VentasPorLinea',
+        'App\\Filament\\Pages\\Reportes\\RentasPorLinea',
+        'App\\Filament\\Pages\\Reportes\\VentasPorPeriodo',
+        'App\\Filament\\Pages\\Reportes\\ComprasPorPeriodo',
+        'App\\Filament\\Pages\\Reportes\\OrdenesCompraPorEstatus',
+        'App\\Filament\\Pages\\Reportes\\RecepcionesPorProveedor',
+        'App\\Filament\\Pages\\Reportes\\ReporteConcentrado',
+        'App\\Filament\\Pages\\Reportes\\ConcentradoHistorico',
+        'App\\Filament\\Pages\\Reportes\\InventarioRentas',
+    ];
+
     public static function canAccessResource(string $class, ?string $role): bool
     {
+        if ($role === self::ROLE_CONSULTAS) {
+            return false;
+        }
+
         if ($role === self::ROLE_ADMIN) {
             return true;
         }
@@ -219,6 +245,10 @@ class RolePermissions
 
     public static function canAccessPage(string $class, ?string $role): bool
     {
+        if ($role === self::ROLE_CONSULTAS) {
+            return in_array($class, self::CONSULTA_PAGES, true);
+        }
+
         if ($role === self::ROLE_ADMIN) {
             return true;
         }
@@ -233,5 +263,10 @@ class RolePermissions
         }
 
         return in_array($role, $allowed, true);
+    }
+
+    public static function canViewAllBranches(?string $role): bool
+    {
+        return in_array($role, [self::ROLE_ADMIN, self::ROLE_CONSULTAS], true);
     }
 }

@@ -23,7 +23,7 @@ class EditUsuarios extends EditRecord
             $data['password'] = Hash::make($data['password']);
         }
 
-        if (($data['role'] ?? null) === 'Administrador') {
+        if (in_array(($data['role'] ?? null), ['Administrador', 'Consultas'], true)) {
             $data['sucursal_id'] = null;
         }
 

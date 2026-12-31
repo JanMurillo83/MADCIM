@@ -37,6 +37,7 @@ class UsuariosForm
                             ->required()
                             ->options([
                                 'Administrador' => 'Administrador',
+                                'Consultas' => 'Consultas (solo lectura)',
                                 'Supervisor' => 'Supervisor',
                                 'Cajero' => 'Cajero',
                                 'Vendedor' => 'Vendedor',
@@ -50,8 +51,8 @@ class UsuariosForm
                             ->options(Sucursal::query()->orderBy('nombre')->pluck('nombre', 'id'))
                             ->searchable()
                             ->preload()
-                            ->required(fn (Get $get) => $get('role') !== 'Administrador')
-                            ->visible(fn (Get $get) => $get('role') !== 'Administrador'),
+                            ->required(fn (Get $get) => ! in_array($get('role'), ['Administrador', 'Consultas'], true))
+                            ->visible(fn (Get $get) => ! in_array($get('role'), ['Administrador', 'Consultas'], true)),
                     ])
                     ->columns(2),
             ]);

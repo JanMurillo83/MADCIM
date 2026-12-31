@@ -110,7 +110,10 @@ class FacturaCfdiXmlBuilder
                     'importe' => 0.0,
                 ];
                 $grupo[$clave]['base'] += $impuesto['base'];
-                $grupo[$clave]['importe'] += $impuesto['importe'];
+                // El resumen SAT debe sumar los importes que realmente se escriben en cada
+                // concepto. Acumular la precisión interna aquí puede producir un centavo
+                // distinto al total de los importes de concepto ya redondeados a moneda.
+                $grupo[$clave]['importe'] += round($impuesto['importe'], $decimalesMoneda);
 
                 if ($impuesto['tipo'] === 'Retencion') {
                     $impuestosRetenidos = $grupo;

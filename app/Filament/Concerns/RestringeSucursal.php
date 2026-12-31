@@ -15,7 +15,7 @@ trait RestringeSucursal
             return null;
         }
 
-        return $user->isAdmin() ? ($this->sucursal_id ?? null) : ($user->sucursal_id ? (int) $user->sucursal_id : -1);
+        return $user->canViewAllBranches() ? ($this->sucursal_id ?? null) : ($user->sucursal_id ? (int) $user->sucursal_id : -1);
     }
 
     protected function sucursalesDisponibles(): Collection
@@ -23,7 +23,7 @@ trait RestringeSucursal
         $user = auth()->user();
         $query = Sucursal::query()->orderBy('nombre');
 
-        if ($user && !$user->isAdmin()) {
+        if ($user && !$user->canViewAllBranches()) {
             $query->whereKey($user->sucursal_id ?? 0);
         }
 
@@ -33,7 +33,7 @@ trait RestringeSucursal
     protected function inicializarSucursalUsuario(): void
     {
         $user = auth()->user();
-        if ($user && !$user->isAdmin()) {
+        if ($user && !$user->canViewAllBranches()) {
             $this->sucursal_id = $user->sucursal_id ? (int) $user->sucursal_id : -1;
         }
     }

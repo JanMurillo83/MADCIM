@@ -36,7 +36,7 @@ trait HasInventarioConsolidado
 
     public function mount(): void
     {
-        $this->sucursal_id = auth()->user()?->isAdmin()
+        $this->sucursal_id = auth()->user()?->canViewAllBranches()
             ? null
             : (string) auth()->user()?->sucursal_id;
         $this->sucursalOrigenId = auth()->user()?->sucursal_id;
@@ -49,7 +49,7 @@ trait HasInventarioConsolidado
     public function getSucursalesProperty(): Collection
     {
         return Sucursal::query()
-            ->when(! auth()->user()?->isAdmin(), fn ($query) => $query->whereKey(auth()->user()?->sucursal_id))
+            ->when(! auth()->user()?->canViewAllBranches(), fn ($query) => $query->whereKey(auth()->user()?->sucursal_id))
             ->orderBy('nombre')
             ->get(['id', 'nombre'])
             ->mapWithKeys(fn (Sucursal $sucursal): array => [(string) $sucursal->id => $sucursal->nombre]);
@@ -75,7 +75,7 @@ trait HasInventarioConsolidado
     public function sucursalesVisibles(): Collection
     {
         $query = Sucursal::query()->orderBy('nombre');
-        if (! auth()->user()?->isAdmin()) {
+        if (! auth()->user()?->canViewAllBranches()) {
             $query->whereKey(auth()->user()?->sucursal_id);
         } elseif ($this->sucursal_id !== null && $this->sucursal_id !== '') {
             $query->whereKey((int) $this->sucursal_id);
@@ -89,7 +89,7 @@ trait HasInventarioConsolidado
     {
         $sucursales = Sucursal::query()->orderBy('nombre')->get(['id', 'nombre']);
         $idsVisibles = $this->sucursalesVisibles->modelKeys();
-        $idsParaComparar = auth()->user()?->isAdmin() ? $sucursales->modelKeys() : $idsVisibles;
+        $idsParaComparar = auth()->user()?->canViewAllBranches() ? $sucursales->modelKeys() : $idsVisibles;
         $productos = Productos::query()
             ->with(['existenciasSucursal' => fn ($query) => $query->whereIn('sucursal_id', $idsParaComparar)])
             ->when($this->producto_id, fn ($query) => $query->whereKey($this->producto_id))
@@ -100,7 +100,7 @@ trait HasInventarioConsolidado
 
         return $productos->map(function (Productos $producto) use ($sucursales, $idsVisibles): array {
             $stockPorSucursal = $producto->existenciasSucursal->keyBy('sucursal_id');
-            $sucursalesComparacion = auth()->user()?->isAdmin() ? $sucursales : $this->sucursalesVisibles;
+            $sucursalesComparacion = auth()->user()?->canViewAllBranches() ? $sucursales : $this->sucursalesVisibles;
             $existenciasGlobales = $sucursalesComparacion->mapWithKeys(fn (Sucursal $sucursal): array => [
                 $sucursal->id => (float) ($stockPorSucursal->get($sucursal->id)?->existencia ?? 0),
             ]);
@@ -177,8 +177,8 @@ trait HasInventarioConsolidado
     public function movimientosRecientes(): Collection
     {
         return MovimientoInventario::query()->with(['producto', 'sucursal'])
-            ->when(! auth()->user()?->isAdmin(), fn ($query) => $query->where('sucursal_id', auth()->user()?->sucursal_id))
-            ->when(auth()->user()?->isAdmin() && $this->sucursal_id, fn ($query) => $query->where('sucursal_id', $this->sucursal_id))
+            ->when(! auth()->user()?->canViewAllBranches(), fn ($query) => $query->where('sucursal_id', auth()->user()?->sucursal_id))
+            ->when(auth()->user()?->canViewAllBranches() && $this->sucursal_id, fn ($query) => $query->where('sucursal_id', $this->sucursal_id))
             ->latest('fecha_movimiento')->limit(4)->get();
     }
 
@@ -215,6 +215,8 @@ trait HasInventarioConsolidado
 
     public function transferirInventario(): void
     {
+        abort_if(auth()->user()?->isConsulta(), 403);
+
         $datos = $this->validate([
             'productoTransferenciaId' => ['required', 'integer', 'exists:productos,id'],
             'sucursalOrigenId' => ['required', 'integer', 'exists:sucursales,id'],
@@ -317,6 +319,16 @@ trait HasInventarioConsolidado
     private function reiniciarPagina(): void
     {
         $this->pagina = 1;
-        unset($this->filasBase, $this->todasLasFilas, $this->items, $this->totalProductos, $this->totalPaginas, $this->existenciaPorSucursal, $this->productosSinExistencia);
+        unset(
+            $this->filasBase,
+            $this->todasLasFilas,
+            $this->items,
+            $this->totalProductos,
+            $this->totalPaginas,
+            $this->existenciaPorSucursal,
+            $this->productosSinExistencia,
+            $this->resumenSeleccionado,
+            $this->valorTotalInventario,
+        );
     }
 }

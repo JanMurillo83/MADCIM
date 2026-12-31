@@ -39,6 +39,7 @@ class UsuariosTable
                     ->label('Rol')
                     ->options([
                         'Administrador' => 'Administrador',
+                        'Consultas' => 'Consultas (solo lectura)',
                         'Supervisor' => 'Supervisor',
                         'Cajero' => 'Cajero',
                         'Vendedor' => 'Vendedor',

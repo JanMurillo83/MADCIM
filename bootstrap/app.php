@@ -4,6 +4,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use App\Http\Middleware\ConsultasReadOnly;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -14,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo(fn (Request $request) => route('filament.admin.auth.login'));
         $middleware->validateCsrfTokens(except: ['iclock/*']);
+        $middleware->web(append: [ConsultasReadOnly::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

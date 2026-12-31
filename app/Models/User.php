@@ -60,6 +60,16 @@ class User extends Authenticatable
         return $this->role === 'Administrador';
     }
 
+    public function isConsulta(): bool
+    {
+        return $this->role === RolePermissions::ROLE_CONSULTAS;
+    }
+
+    public function canViewAllBranches(): bool
+    {
+        return RolePermissions::canViewAllBranches($this->role);
+    }
+
     public function canAccessResource(string $resourceClass): bool
     {
         return RolePermissions::canAccessResource($resourceClass, $this->role);
